@@ -1,27 +1,22 @@
-# Project (replace with the name of your app)
+# Project (Personal Finance Tracker API)
 
 ## About
 
-*3–5 sentences: what does your app do, who uses it, and which data does it store?*
+Personal Finance Tracker API is a RESTful backend service designed for individuals who want to take control of their finances by tracking income and expenses. The application allows single users to manage personal budgets, organize spending into customizable categories, and generate detailed financial summaries. It securely stores user credentials, transaction details (amount, type, date, description), and category configurations in a PostgreSQL database using precise decimal arithmetic.
 
 ### Features
 
-*List the planned features of your application. A feature is a specific function or capability the application provides to the user. For example user login, search, adding items, notifications, filtering results*
+- **User Authentication & Accounts**: Secure registration and login using hashed passwords, with strict row-level authorization to isolate each user's financial data.
+- **Transaction Management**: Full CRUD operations (create, read, update, delete) for income and expense entries.
+- **Category Management**: Create and manage custom categories (e.g., Rent, Salary, Food, Transport) to keep transactions organized.
+- **Filtering & Search**: Filter transactions by date range, type (income/expense), category, and monetary amount.
+- **Financial Summaries & Reporting**: Generate period-based reports calculating total income, total expenses, net balance, and spending breakdown per category.
 
 ## How to run
 
 ### Locally
 
-*The commands to install the dependencies and start the server, and the URL to open.*
-
-### With Docker
-
-*The `docker build` and `docker run` commands, and the URL to open.*
-
-## Docker Hub image
-
-*A link to your image on Docker Hub (add it later).*
-
-## Success Criteria
-
-*Describe a few features that would make you consider the project successful. For a small project, this may be the same as the complete list of planned features.*
+1. Create and activate a Python virtual environment:
+   ```bash
+   python3 -m venv venv
+   source venv/bin/activate
