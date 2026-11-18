@@ -82,6 +82,27 @@ pytest
 
 *A link to your image on Docker Hub (add it later).*
 
+## Routes
+
+### System & Web UI
+- `GET /` — Render the project overview web page (HTML + Bootstrap)
+- `GET /health` — Service health check endpoint
+
+### Authentication (Planned)
+- `POST /auth/register` — Register a new user account
+- `POST /auth/login` — Authenticate user and start session / issue token
+
+### Transactions (Planned)
+- `POST /transactions` — Create a new income or expense transaction
+- `GET /transactions` — List and filter transactions (by date, type, category, amount)
+- `PATCH /transactions/{id}` — Update an existing transaction
+- `DELETE /transactions/{id}` — Delete a transaction
+
+### Categories & Reports (Planned)
+- `GET /categories` — List user categories
+- `POST /categories` — Create a new category
+- `GET /reports/summary` — Get income, expense, net balance, and category totals for a period
+
 ## Success Criteria
 
 - Complete authentication workflow ensuring users can only access their own transactions and categories.
