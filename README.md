@@ -82,6 +82,10 @@ pytest
 
 *A link to your image on Docker Hub (add it later).*
 
+## Render.com link
+
+*https://project-2026-fedorgrigorev.onrender.com*
+
 ## Routes
 
 ### System & Web UI

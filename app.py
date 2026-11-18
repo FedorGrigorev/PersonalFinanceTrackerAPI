@@ -1,4 +1,12 @@
-from flask import Flask, jsonify, render_template
+import logging
+import os
+from flask import Flask, jsonify, render_template, request
+
+logging.basicConfig(
+    level=os.getenv("LOG_LEVEL", "INFO").upper(),
+    format="%(levelname)s:%(name)s:%(message)s",
+)
+logger = logging.getLogger("app")
 
 app = Flask(__name__)
 
@@ -27,6 +35,11 @@ def index():
         "that lets users track income and expenses, organize transactions into categories, "
         "and analyze where their money goes."
     )
+    logger.info(
+        "Rendered index page for project=%r from client=%s",
+        project_name,
+        request.remote_addr,
+    )
     return render_template(
         "index.html", project_name=project_name, description=description
     )
@@ -38,4 +51,4 @@ def health():
 
 
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=5000, debug=True)
+    app.run(host="0.0.0.0", port=int(os.getenv("PORT", "5000")), debug=True)
