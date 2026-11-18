@@ -11,8 +11,7 @@ ENV PYTHONUNBUFFERED=1
 
 FROM base AS debug
 
-CMD ["flask", "--app", "app", "run", "--debug", "--host=0.0.0.0", "--port=5000"]
-
+CMD ["sh", "-c", "exec flask run --host=0.0.0.0 --port=${PORT:-5000}"]
 FROM base AS production
 
-CMD ["flask", "--app", "app", "run", "--host=0.0.0.0", "--port=5000"]
+CMD ["sh", "-c", "exec flask run --host=0.0.0.0 --port=${PORT:-5000}"]
