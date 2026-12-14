@@ -12,13 +12,19 @@
 
     <form action="/transactions/add" method="POST">
         <div class="mb-3">
-            <label class="form-label">Amount</label>
-            <input class="form-control" name="amount" value="{{ form.get('amount', '') }}">
+            <label class="form-label d-block">Type</label>
+            <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="type" id="type-expense" value="expense" {% if form.get('type', 'expense') == 'expense' %}checked{% endif %}>
+                <label class="btn btn-outline-danger" for="type-expense">Expense</label>
+
+                <input type="radio" class="btn-check" name="type" id="type-income" value="income" {% if form.get('type') == 'income' %}checked{% endif %}>
+                <label class="btn btn-outline-success" for="type-income">Income</label>
+            </div>
         </div>
 
         <div class="mb-3">
-            <label class="form-label">Type (income or expense)</label>
-            <input class="form-control" name="type" value="{{ form.get('type', '') }}">
+            <label class="form-label">Amount</label>
+            <input class="form-control" name="amount" value="{{ form.get('amount', '') }}">
         </div>
 
         <div class="mb-3">
