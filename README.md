@@ -2,6 +2,8 @@
 
 ## About
 
+See [docs.md](docs.md) for the full list of routes and the database ER diagram.
+
 Personal Finance Tracker API is a RESTful backend service designed for individuals who want to take control of their finances by tracking income and expenses. The application allows single users to manage personal budgets, organize spending into customizable categories, and generate detailed financial summaries. It securely stores user credentials, transaction details (amount, type, date, description), and category configurations in a PostgreSQL database using precise decimal arithmetic.
 
 ### Features
