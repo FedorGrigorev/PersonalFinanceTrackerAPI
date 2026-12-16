@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Transaction{% endblock %}
+
+{% block content %}
+<div class="bg-white rounded-3 shadow-sm border p-4">
+    <h1 class="mb-3">Edit Transaction #{{ tx.id }}</h1>
+
+    {% if error %}
+    <div class="alert alert-danger">{{ error }}</div>
+    {% endif %}
+
+    <form action="/transactions/{{ tx.id }}/edit" method="POST">
+        <div class="mb-3">
+            <label class="form-label d-block">Type</label>
+            <div class="btn-group w-100" role="group">
+                <input type="radio" class="btn-check" name="type" id="type-expense" value="expense" {% if form.get('type') == 'expense' %}checked{% endif %}>
+                <label class="btn btn-outline-danger" for="type-expense">Expense</label>
+
+                <input type="radio" class="btn-check" name="type" id="type-income" value="income" {% if form.get('type') == 'income' %}checked{% endif %}>
+                <label class="btn btn-outline-success" for="type-income">Income</label>
+            </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Amount</label>
+            <input class="form-control" name="amount" value="{{ form.get('amount', '') }}">
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Category</label>
+            <input class="form-control" name="category" value="{{ form.get('category', '') }}">
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Description</label>
+            <input class="form-control" name="description" value="{{ form.get('description', '') }}">
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label">Date</label>
+            <input type="date" class="form-control" name="date" value="{{ form.get('date', '') }}">
+        </div>
+
+        <button class="btn btn-primary">Save</button>
+        <a href="/transactions" class="btn btn-secondary">Cancel</a>
+    </form>
+</div>
+{% endblock %}

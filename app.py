@@ -1,3 +1,4 @@
+import datetime
 from flask import Flask, jsonify, redirect, render_template, request
 
 app = Flask(__name__)
@@ -38,6 +39,40 @@ def validate_category_name(name):
     return name.strip()
 
 
+def find_transaction(tx_id):
+    for tx in transactions:
+        if tx["id"] == tx_id:
+            return tx
+    return None
+
+
+def validate_transaction_form(form):
+    amount_raw = form.get("amount", "").strip()
+    tx_type = form.get("type", "").strip()
+    category_raw = form.get("category", "").strip()
+    description = form.get("description", "").strip()
+    date = form.get("date", "").strip()
+
+    amount = validate_amount(amount_raw)
+    category = validate_category_name(category_raw)
+
+    if tx_type not in ("income", "expense"):
+        raise ValueError("Type must be income or expense.")
+
+    try:
+        datetime.date.fromisoformat(date)
+    except ValueError:
+        raise ValueError("Date must be a valid date in YYYY-MM-DD format.")
+
+    return {
+        "amount": amount,
+        "type": tx_type,
+        "category": category,
+        "description": description,
+        "date": date,
+    }
+
+
 @app.route("/", methods=["GET"])
 def index():
     project_name = "Personal Finance Tracker API"
@@ -68,15 +103,8 @@ def add_transaction_form():
 
 @app.route("/transactions/add", methods=["POST"])
 def add_transaction():
-    amount_raw = request.form.get("amount", "").strip()
-    tx_type = request.form.get("type", "").strip()
-    category_raw = request.form.get("category", "").strip()
-    description = request.form.get("description", "").strip()
-    date = request.form.get("date", "").strip()
-
     try:
-        amount = validate_amount(amount_raw)
-        category = validate_category_name(category_raw)
+        data = validate_transaction_form(request.form)
     except ValueError as err:
         return (
             render_template(
@@ -85,37 +113,49 @@ def add_transaction():
             400,
         )
 
-    if tx_type not in ("income", "expense"):
-        return (
-            render_template(
-                "add_transaction.html",
-                error="Type must be income or expense.",
-                form=request.form,
-            ),
-            400,
-        )
-
-    if not date:
-        return (
-            render_template(
-                "add_transaction.html",
-                error="Date is required.",
-                form=request.form,
-            ),
-            400,
-        )
-
     next_id = max((tx["id"] for tx in transactions), default=0) + 1
-    transactions.append(
-        {
-            "id": next_id,
-            "amount": amount,
-            "type": tx_type,
-            "category": category,
-            "description": description,
-            "date": date,
-        }
-    )
+    transactions.append({"id": next_id, **data})
+    return redirect("/transactions")
+
+
+@app.route("/transactions/<int:tx_id>/edit", methods=["GET"])
+def edit_transaction_form(tx_id):
+    tx = find_transaction(tx_id)
+    if tx is None:
+        return "Transaction not found", 404
+    return render_template("edit_transaction.html", tx=tx, form=tx)
+
+
+@app.route("/transactions/<int:tx_id>/edit", methods=["POST"])
+def edit_transaction(tx_id):
+    tx = find_transaction(tx_id)
+    if tx is None:
+        return "Transaction not found", 404
+
+    try:
+        data = validate_transaction_form(request.form)
+    except ValueError as err:
+        return (
+            render_template(
+                "edit_transaction.html",
+                tx=tx,
+                error=str(err),
+                form=request.form,
+            ),
+            400,
+        )
+
+    tx.update(data)
+    return redirect("/transactions")
+
+
+@app.route("/transactions/<int:tx_id>/delete", methods=["POST"])
+def delete_transaction(tx_id):
+    tx = find_transaction(tx_id)
+    if tx is None:
+        return "Transaction not found", 404
+
+    transactions.remove(tx)
     return redirect("/transactions")
 
 
