@@ -3,6 +3,8 @@ from flask import Flask, jsonify, redirect, render_template, request
 
 app = Flask(__name__)
 
+categories = ["Salary", "Food", "Rent", "Transport"]
+
 transactions = [
     {
         "id": 1,
@@ -49,12 +51,26 @@ def find_transaction(tx_id):
 def validate_transaction_form(form):
     amount_raw = form.get("amount", "").strip()
     tx_type = form.get("type", "").strip()
-    category_raw = form.get("category", "").strip()
+    category_mode = form.get("category_mode", "existing").strip()
     description = form.get("description", "").strip()
     date = form.get("date", "").strip()
 
     amount = validate_amount(amount_raw)
-    category = validate_category_name(category_raw)
+
+    if category_mode == "new":
+        new_category_raw = form.get("new_category", "").strip()
+        category = validate_category_name(new_category_raw)
+        if any(cat.lower() == category.lower() for cat in categories):
+            raise ValueError("Category already exists.")
+        is_new_category = True
+    elif category_mode == "existing":
+        selected_category = form.get("category", "").strip()
+        category = validate_category_name(selected_category)
+        if category not in categories:
+            raise ValueError("Selected category does not exist.")
+        is_new_category = False
+    else:
+        raise ValueError("Invalid category selection mode.")
 
     if tx_type not in ("income", "expense"):
         raise ValueError("Type must be income or expense.")
@@ -64,13 +80,16 @@ def validate_transaction_form(form):
     except ValueError:
         raise ValueError("Date must be a valid date in YYYY-MM-DD format.")
 
-    return {
-        "amount": amount,
-        "type": tx_type,
-        "category": category,
-        "description": description,
-        "date": date,
-    }
+    return (
+        {
+            "amount": amount,
+            "type": tx_type,
+            "category": category,
+            "description": description,
+            "date": date,
+        },
+        is_new_category,
+    )
 
 
 @app.route("/", methods=["GET"])
@@ -98,20 +117,28 @@ def list_transactions():
 
 @app.route("/transactions/add", methods=["GET"])
 def add_transaction_form():
-    return render_template("add_transaction.html", form={})
+    return render_template(
+        "add_transaction.html", form={}, categories=categories
+    )
 
 
 @app.route("/transactions/add", methods=["POST"])
 def add_transaction():
     try:
-        data = validate_transaction_form(request.form)
+        data, is_new_category = validate_transaction_form(request.form)
     except ValueError as err:
         return (
             render_template(
-                "add_transaction.html", error=str(err), form=request.form
+                "add_transaction.html",
+                error=str(err),
+                form=request.form,
+                categories=categories,
             ),
             400,
         )
+
+    if is_new_category:
+        categories.append(data["category"])
 
     next_id = max((tx["id"] for tx in transactions), default=0) + 1
     transactions.append({"id": next_id, **data})
@@ -123,7 +150,9 @@ def edit_transaction_form(tx_id):
     tx = find_transaction(tx_id)
     if tx is None:
         return "Transaction not found", 404
-    return render_template("edit_transaction.html", tx=tx, form=tx)
+    return render_template(
+        "edit_transaction.html", tx=tx, form=tx, categories=categories
+    )
 
 
 @app.route("/transactions/<int:tx_id>/edit", methods=["POST"])
@@ -133,7 +162,7 @@ def edit_transaction(tx_id):
         return "Transaction not found", 404
 
     try:
-        data = validate_transaction_form(request.form)
+        data, is_new_category = validate_transaction_form(request.form)
     except ValueError as err:
         return (
             render_template(
@@ -141,9 +170,13 @@ def edit_transaction(tx_id):
                 tx=tx,
                 error=str(err),
                 form=request.form,
+                categories=categories,
             ),
             400,
         )
+
+    if is_new_category:
+        categories.append(data["category"])
 
     tx.update(data)
     return redirect("/transactions")
