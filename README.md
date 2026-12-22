@@ -16,6 +16,8 @@ Personal Finance Tracker API is a RESTful backend service designed for individua
 
 ## How to run
 
+The app uses SQLAlchemy 2.0 and reads `DATABASE_URL` from the environment (or a local `.env` file). On startup, it automatically creates the database tables (`users`, `categories`, `transactions`) and inserts initial sample data if the database is empty. If `DATABASE_URL` is not set, it falls back to SQLite (`sqlite:///app.db`).
+
 ### Locally
 
 1. Create and activate a Python virtual environment:
@@ -29,32 +31,58 @@ Personal Finance Tracker API is a RESTful backend service designed for individua
    pip install -r requirements.txt
    ```
 
-3. Start the Flask server:
+3. Start a PostgreSQL container and create the database:
+   ```bash
+   docker run --name finance-pg -e POSTGRES_PASSWORD=secret -d -p 5433:5432 postgres:16
+   sleep 3
+   docker exec -it finance-pg psql -U postgres -c "CREATE DATABASE finance_db;"
+   ```
+   *(If `finance-pg` already exists and is stopped, run `docker start finance-pg` instead.)*
+
+4. Create a `.env` file in the project root (do not commit it; make sure `.env` is in `.gitignore`):
+   ```text
+   DATABASE_URL=postgresql+psycopg://postgres:secret@localhost:5433/finance_db
+   ```
+   *(Skip steps 3 and 4 to run with the default SQLite database `sqlite:///app.db`.)*
+
+5. Start the Flask server:
    ```bash
    python app.py
    ```
 
-4. Open the API in your browser or HTTP client at:
+6. Open the application in your browser or HTTP client at:
    `http://localhost:5000/`
 
 ### With Docker
 
-1. Build the Docker image:
+Inside a container, `localhost` points to the container itself rather than your machine. To connect the Flask container to PostgreSQL, put both containers on a shared Docker network and use the PostgreSQL container name (`finance-pg`) with its internal port (`5432`).
+
+1. Create a Docker network and start PostgreSQL on it:
+   ```bash
+   docker network create finance-net
+   docker run --name finance-pg --network finance-net -e POSTGRES_PASSWORD=secret -d -p 5433:5432 postgres:16
+   sleep 3
+   docker exec -it finance-pg psql -U postgres -c "CREATE DATABASE finance_db;"
+   ```
+   *(If `finance-pg` already exists, run `docker start finance-pg` and `docker network connect finance-net finance-pg` instead.)*
+
+2. Build the Docker image:
    ```bash
    docker build -t finance-tracker-api .
    ```
 
-2. Run the Docker container:
+3. Run the Flask container connected to PostgreSQL:
    ```bash
-   docker run -d -p 5000:5000 --name finance-api finance-tracker-api
+   docker run -d -p 5000:5000 --network finance-net -e DATABASE_URL=postgresql+psycopg://postgres:secret@finance-pg:5432/finance_db --name finance-api finance-tracker-api
    ```
+   *(Quick SQLite option without PostgreSQL: `docker run -d -p 5000:5000 -e DATABASE_URL=sqlite:///app.db --name finance-api finance-tracker-api`.)*
 
-3. Open the API in your browser or HTTP client at:
+4. Open the application in your browser or HTTP client at:
    `http://localhost:5000/`
 
 ## Run for development
 
-To run the container with live code changes via a volume bind mount (Linux/macOS):
+To run the container with live code changes via a volume bind mount (Linux/macOS), make sure `finance-pg` is running and connected to `finance-net` as shown above:
 
 1. Build the Docker image:
    ```bash
@@ -63,10 +91,16 @@ To run the container with live code changes via a volume bind mount (Linux/macOS
 
 2. Run the container with a volume mount:
    ```bash
-   docker run -d -p 5000:5000 -v "$(pwd)":/app --name finance-api finance-tracker-api
+   docker run -d -p 5000:5000 --network finance-net -e DATABASE_URL=postgresql+psycopg://postgres:secret@finance-pg:5432/finance_db -v "$(pwd)":/app --name finance-api finance-tracker-api
    ```
 
 3. Access the application at `http://localhost:5000/`.
+
+To stop or restart the containers later:
+```bash
+docker stop finance-api finance-pg
+docker start finance-pg finance-api
+```
 
 ## Testing and Linting
 
@@ -75,9 +109,14 @@ Run code style checking:
 ruff check .
 ```
 
-Run unit and integration tests:
+Run unit tests (uses SQLite so it does not require PostgreSQL or a running server):
 ```bash
-pytest
+DATABASE_URL=sqlite:///app.db python -m pytest tests/test_unit.py -v
+```
+
+Run the full test suite (requires the app running at `http://localhost:5000/` with its database started):
+```bash
+python -m pytest tests -v
 ```
 
 ## Docker Hub image
@@ -92,19 +131,20 @@ pytest
 
 ### System & Web UI
 - `GET /` — Render the project overview web page (HTML + Bootstrap)
-- `GET /health` — Service health check endpoint
+- `GET /health` — Service health check endpoint (`200` if database is reachable, `503` if unavailable)
+- `GET /transactions` — List all transactions
+- `GET /transactions/add` — Display the form to add a new transaction
+- `POST /transactions/add` — Validate and create a new transaction (supports selecting an existing category or creating a new one)
+- `GET /transactions/<id>/edit` — Display the form to edit an existing transaction
+- `POST /transactions/<id>/edit` — Validate and update an existing transaction
+- `POST /transactions/<id>/delete` — Delete an existing transaction
 
 ### Authentication (Planned)
 - `POST /auth/register` — Register a new user account
 - `POST /auth/login` — Authenticate user and start session / issue token
 
-### Transactions (Planned)
-- `POST /transactions` — Create a new income or expense transaction
-- `GET /transactions` — List and filter transactions (by date, type, category, amount)
-- `PATCH /transactions/{id}` — Update an existing transaction
-- `DELETE /transactions/{id}` — Delete a transaction
-
-### Categories & Reports (Planned)
+### API Filtering & Categories/Reports (Planned)
+- `GET /transactions` (API filtering) — Filter transactions by date, type, category, and amount
 - `GET /categories` — List user categories
 - `POST /categories` — Create a new category
 - `GET /reports/summary` — Get income, expense, net balance, and category totals for a period
