@@ -38,9 +38,9 @@
             </div>
 
             <div id="existing-category-box" class="{% if form.get('category_mode') == 'new' %}d-none{% endif %}">
-                <select class="form-select" name="category">
+                <select class="form-select" name="category_id">
                     {% for cat in categories %}
-                    <option value="{{ cat }}" {% if form.get('category') == cat %}selected{% endif %}>{{ cat }}</option>
+                    <option value="{{ cat.id }}" {% if form.get('category_id') == cat.id|string %}selected{% endif %}>{{ cat.name }}</option>
                     {% endfor %}
                 </select>
             </div>

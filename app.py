@@ -1,28 +1,17 @@
 import datetime
+from decimal import Decimal
+
 from flask import Flask, jsonify, redirect, render_template, request
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.orm import Session
+
+from db import engine
+from models import Category, Transaction, User
 
 app = Flask(__name__)
 
-categories = ["Salary", "Food", "Rent", "Transport"]
-
-transactions = [
-    {
-        "id": 1,
-        "amount": 2500.00,
-        "type": "income",
-        "category": "Salary",
-        "description": "Monthly salary",
-        "date": "2026-12-01",
-    },
-    {
-        "id": 2,
-        "amount": 45.50,
-        "type": "expense",
-        "category": "Food",
-        "description": "Groceries",
-        "date": "2026-12-05",
-    },
-]
+DEFAULT_USER_EMAIL = "demo@mail.com"
 
 
 def validate_amount(amount_val):
@@ -41,55 +30,129 @@ def validate_category_name(name):
     return name.strip()
 
 
-def find_transaction(tx_id):
-    for tx in transactions:
-        if tx["id"] == tx_id:
-            return tx
-    return None
+def seed_data():
+    with Session(engine) as session:
+        existing_user = session.scalars(select(User)).first()
+        if existing_user is not None:
+            return
+
+        user = User(
+            email=DEFAULT_USER_EMAIL,
+            password_hash="placeholder_hash",
+            created_at=datetime.datetime.now(),
+        )
+        session.add(user)
+        session.flush()
+
+        salary = Category(user_id=user.id, name="Salary", type="income")
+        food = Category(user_id=user.id, name="Food", type="expense")
+        rent = Category(user_id=user.id, name="Rent", type="expense")
+        transport = Category(user_id=user.id, name="Transport", type="expense")
+        session.add_all([salary, food, rent, transport])
+        session.flush()
+
+        session.add_all(
+            [
+                Transaction(
+                    user_id=user.id,
+                    category_id=salary.id,
+                    amount=Decimal("2500.00"),
+                    type="income",
+                    description="Monthly salary",
+                    date=datetime.date(2026, 12, 1),
+                ),
+                Transaction(
+                    user_id=user.id,
+                    category_id=food.id,
+                    amount=Decimal("45.50"),
+                    type="expense",
+                    description="Groceries",
+                    date=datetime.date(2026, 12, 5),
+                ),
+            ]
+        )
+        session.commit()
 
 
-def validate_transaction_form(form):
+def get_default_user(session):
+    return session.scalars(select(User).order_by(User.id)).first()
+
+
+def get_user_categories(session, user_id):
+    return session.scalars(
+        select(Category)
+        .where(Category.user_id == user_id)
+        .order_by(Category.name)
+    ).all()
+
+
+def parse_transaction_form(form):
     amount_raw = form.get("amount", "").strip()
     tx_type = form.get("type", "").strip()
     category_mode = form.get("category_mode", "existing").strip()
     description = form.get("description", "").strip()
-    date = form.get("date", "").strip()
+    date_raw = form.get("date", "").strip()
 
-    amount = validate_amount(amount_raw)
-
-    if category_mode == "new":
-        new_category_raw = form.get("new_category", "").strip()
-        category = validate_category_name(new_category_raw)
-        if any(cat.lower() == category.lower() for cat in categories):
-            raise ValueError("Category already exists.")
-        is_new_category = True
-    elif category_mode == "existing":
-        selected_category = form.get("category", "").strip()
-        category = validate_category_name(selected_category)
-        if category not in categories:
-            raise ValueError("Selected category does not exist.")
-        is_new_category = False
-    else:
-        raise ValueError("Invalid category selection mode.")
+    amount = Decimal(str(validate_amount(amount_raw)))
 
     if tx_type not in ("income", "expense"):
         raise ValueError("Type must be income or expense.")
 
     try:
-        datetime.date.fromisoformat(date)
+        tx_date = datetime.date.fromisoformat(date_raw)
     except ValueError:
         raise ValueError("Date must be a valid date in YYYY-MM-DD format.")
 
-    return (
-        {
-            "amount": amount,
-            "type": tx_type,
-            "category": category,
-            "description": description,
-            "date": date,
-        },
-        is_new_category,
+    if category_mode == "new":
+        new_category_name = validate_category_name(
+            form.get("new_category", "")
+        )
+        category_id = None
+    elif category_mode == "existing":
+        raw_cat_id = form.get("category_id", "").strip()
+        try:
+            category_id = int(raw_cat_id)
+        except ValueError:
+            raise ValueError("Selected category does not exist.")
+        new_category_name = None
+    else:
+        raise ValueError("Invalid category selection mode.")
+
+    return {
+        "amount": amount,
+        "type": tx_type,
+        "description": description or None,
+        "date": tx_date,
+        "category_mode": category_mode,
+        "category_id": category_id,
+        "new_category_name": new_category_name,
+    }
+
+
+def resolve_category(session, user_id, data, categories):
+    if data["category_mode"] == "existing":
+        category = session.get(Category, data["category_id"])
+        if category is None or category.user_id != user_id:
+            raise ValueError("Selected category does not exist.")
+        return category
+
+    if any(
+        cat.name.lower() == data["new_category_name"].lower()
+        for cat in categories
+    ):
+        raise ValueError("Category already exists.")
+
+    category = Category(
+        user_id=user_id,
+        name=data["new_category_name"],
+        type=data["type"],
     )
+    session.add(category)
+    session.flush()
+    return category
+
+
+seed_data()
 
 
 @app.route("/", methods=["GET"])
@@ -107,89 +170,162 @@ def index():
 
 @app.route("/health", methods=["GET"])
 def health():
+    try:
+        with Session(engine) as session:
+            session.execute(select(1))
+    except OperationalError:
+        return jsonify({"status": "unavailable"}), 503
     return jsonify({"status": "ok"}), 200
 
 
 @app.route("/transactions", methods=["GET"])
 def list_transactions():
-    return render_template("transactions.html", transactions=transactions)
+    with Session(engine) as session:
+        transactions = session.scalars(
+            select(Transaction).order_by(Transaction.id)
+        ).all()
+        return render_template("transactions.html", transactions=transactions)
 
 
 @app.route("/transactions/add", methods=["GET"])
 def add_transaction_form():
-    return render_template(
-        "add_transaction.html", form={}, categories=categories
-    )
+    with Session(engine) as session:
+        user = get_default_user(session)
+        categories = get_user_categories(session, user.id)
+        return render_template(
+            "add_transaction.html", form={}, categories=categories
+        )
 
 
 @app.route("/transactions/add", methods=["POST"])
 def add_transaction():
-    try:
-        data, is_new_category = validate_transaction_form(request.form)
-    except ValueError as err:
-        return (
-            render_template(
-                "add_transaction.html",
-                error=str(err),
-                form=request.form,
-                categories=categories,
-            ),
-            400,
-        )
+    with Session(engine) as session:
+        user = get_default_user(session)
+        categories = get_user_categories(session, user.id)
 
-    if is_new_category:
-        categories.append(data["category"])
+        try:
+            data = parse_transaction_form(request.form)
+            category = resolve_category(session, user.id, data, categories)
+            tx = Transaction(
+                user_id=user.id,
+                category_id=category.id,
+                amount=data["amount"],
+                type=data["type"],
+                description=data["description"],
+                date=data["date"],
+            )
+            session.add(tx)
+            session.commit()
+        except ValueError as err:
+            session.rollback()
+            return (
+                render_template(
+                    "add_transaction.html",
+                    error=str(err),
+                    form=request.form,
+                    categories=categories,
+                ),
+                400,
+            )
+        except (IntegrityError, OperationalError):
+            session.rollback()
+            categories = get_user_categories(session, user.id)
+            return (
+                render_template(
+                    "add_transaction.html",
+                    error="Database error while saving transaction.",
+                    form=request.form,
+                    categories=categories,
+                ),
+                400,
+            )
 
-    next_id = max((tx["id"] for tx in transactions), default=0) + 1
-    transactions.append({"id": next_id, **data})
-    return redirect("/transactions")
+        return redirect("/transactions")
 
 
 @app.route("/transactions/<int:tx_id>/edit", methods=["GET"])
 def edit_transaction_form(tx_id):
-    tx = find_transaction(tx_id)
-    if tx is None:
-        return "Transaction not found", 404
-    return render_template(
-        "edit_transaction.html", tx=tx, form=tx, categories=categories
-    )
+    with Session(engine) as session:
+        tx = session.get(Transaction, tx_id)
+        if tx is None:
+            return "Transaction not found", 404
+
+        categories = get_user_categories(session, tx.user_id)
+        form = {
+            "amount": f"{tx.amount:.2f}",
+            "type": tx.type,
+            "category_mode": "existing",
+            "category_id": str(tx.category_id),
+            "description": tx.description or "",
+            "date": tx.date.isoformat(),
+        }
+        return render_template(
+            "edit_transaction.html", tx=tx, form=form, categories=categories
+        )
 
 
 @app.route("/transactions/<int:tx_id>/edit", methods=["POST"])
 def edit_transaction(tx_id):
-    tx = find_transaction(tx_id)
-    if tx is None:
-        return "Transaction not found", 404
+    with Session(engine) as session:
+        tx = session.get(Transaction, tx_id)
+        if tx is None:
+            return "Transaction not found", 404
 
-    try:
-        data, is_new_category = validate_transaction_form(request.form)
-    except ValueError as err:
-        return (
-            render_template(
-                "edit_transaction.html",
-                tx=tx,
-                error=str(err),
-                form=request.form,
-                categories=categories,
-            ),
-            400,
-        )
+        categories = get_user_categories(session, tx.user_id)
 
-    if is_new_category:
-        categories.append(data["category"])
+        try:
+            data = parse_transaction_form(request.form)
+            category = resolve_category(session, tx.user_id, data, categories)
+            tx.category_id = category.id
+            tx.amount = data["amount"]
+            tx.type = data["type"]
+            tx.description = data["description"]
+            tx.date = data["date"]
+            session.commit()
+        except ValueError as err:
+            session.rollback()
+            return (
+                render_template(
+                    "edit_transaction.html",
+                    tx=tx,
+                    error=str(err),
+                    form=request.form,
+                    categories=categories,
+                ),
+                400,
+            )
+        except (IntegrityError, OperationalError):
+            session.rollback()
+            categories = get_user_categories(session, tx.user_id)
+            return (
+                render_template(
+                    "edit_transaction.html",
+                    tx=tx,
+                    error="Database error while updating transaction.",
+                    form=request.form,
+                    categories=categories,
+                ),
+                400,
+            )
 
-    tx.update(data)
-    return redirect("/transactions")
+        return redirect("/transactions")
 
 
 @app.route("/transactions/<int:tx_id>/delete", methods=["POST"])
 def delete_transaction(tx_id):
-    tx = find_transaction(tx_id)
-    if tx is None:
-        return "Transaction not found", 404
+    with Session(engine) as session:
+        tx = session.get(Transaction, tx_id)
+        if tx is None:
+            return "Transaction not found", 404
 
-    transactions.remove(tx)
-    return redirect("/transactions")
+        try:
+            session.delete(tx)
+            session.commit()
+        except (IntegrityError, OperationalError):
+            session.rollback()
+            return "Database error while deleting transaction.", 400
+
+        return redirect("/transactions")
 
 
 if __name__ == "__main__":

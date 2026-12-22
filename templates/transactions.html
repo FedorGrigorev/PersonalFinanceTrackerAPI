@@ -27,8 +27,8 @@
                 <td>{{ tx.id }}</td>
                 <td>{{ tx.date }}</td>
                 <td>{{ tx.type }}</td>
-                <td>{{ tx.category }}</td>
-                <td>{{ tx.description }}</td>
+                <td>{{ tx.category.name }}</td>
+                <td>{{ tx.description or "" }}</td>
                 <td>{{ "%.2f"|format(tx.amount) }}</td>
                 <td>
                     <a href="/transactions/{{ tx.id }}/edit" class="btn btn-sm btn-outline-secondary">Edit</a>
