@@ -1,4 +1,5 @@
 import datetime
+import logging
 from decimal import Decimal
 
 from flask import Flask, jsonify, redirect, render_template, request
@@ -31,47 +32,51 @@ def validate_category_name(name):
 
 
 def seed_data():
-    with Session(engine) as session:
-        existing_user = session.scalars(select(User)).first()
-        if existing_user is not None:
-            return
+    try:
+        with Session(engine) as session:
+            existing_user = session.scalars(select(User)).first()
+            if existing_user is not None:
+                return
 
-        user = User(
-            email=DEFAULT_USER_EMAIL,
-            password_hash="placeholder_hash",
-            created_at=datetime.datetime.now(),
-        )
-        session.add(user)
-        session.flush()
+            user = User(
+                email=DEFAULT_USER_EMAIL,
+                password_hash="placeholder_hash",
+                created_at=datetime.datetime.now(),
+            )
+            session.add(user)
+            session.flush()
 
-        salary = Category(user_id=user.id, name="Salary", type="income")
-        food = Category(user_id=user.id, name="Food", type="expense")
-        rent = Category(user_id=user.id, name="Rent", type="expense")
-        transport = Category(user_id=user.id, name="Transport", type="expense")
-        session.add_all([salary, food, rent, transport])
-        session.flush()
+            salary = Category(user_id=user.id, name="Salary", type="income")
+            food = Category(user_id=user.id, name="Food", type="expense")
+            rent = Category(user_id=user.id, name="Rent", type="expense")
+            transport = Category(user_id=user.id, name="Transport", type="expense")
+            session.add_all([salary, food, rent, transport])
+            session.flush()
 
-        session.add_all(
-            [
-                Transaction(
-                    user_id=user.id,
-                    category_id=salary.id,
-                    amount=Decimal("2500.00"),
-                    type="income",
-                    description="Monthly salary",
-                    date=datetime.date(2026, 12, 1),
-                ),
-                Transaction(
-                    user_id=user.id,
-                    category_id=food.id,
-                    amount=Decimal("45.50"),
-                    type="expense",
-                    description="Groceries",
-                    date=datetime.date(2026, 12, 5),
-                ),
-            ]
-        )
-        session.commit()
+            session.add_all(
+                [
+                    Transaction(
+                        user_id=user.id,
+                        category_id=salary.id,
+                        amount=Decimal("2500.00"),
+                        type="income",
+                        description="Monthly salary",
+                        date=datetime.date(2026, 12, 1),
+                    ),
+                    Transaction(
+                        user_id=user.id,
+                        category_id=food.id,
+                        amount=Decimal("45.50"),
+                        type="expense",
+                        description="Groceries",
+                        date=datetime.date(2026, 12, 5),
+                    ),
+                ]
+            )
+            session.commit()
+    except OperationalError as err:
+        logging.warning("Database unavailable during seed: %s", err)
+
 
 
 def get_default_user(session):
