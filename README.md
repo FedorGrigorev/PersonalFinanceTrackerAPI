@@ -18,6 +18,27 @@ Personal Finance Tracker API is a RESTful backend service designed for individua
 
 The app uses SQLAlchemy 2.0 and reads `DATABASE_URL` from the environment (or a local `.env` file). On startup, it automatically creates the database tables (`users`, `categories`, `transactions`) and inserts initial sample data if the database is empty. If `DATABASE_URL` is not set, it falls back to SQLite (`sqlite:///app.db`).
 
+### With Docker Compose
+
+1. Copy `.env.example` to `.env` (and change `POSTGRES_PASSWORD` if desired):
+   ```bash
+   cp .env.example .env
+   ```
+
+2. Build and start PostgreSQL and the Flask app:
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Open the application in your browser at:
+   `http://localhost:5000/`
+
+4. Stop the containers:
+   ```bash
+   docker compose down
+   ```
+   *(Database data stay in the named volume `pgdata`. Use `docker compose down -v` only if you want to wipe the database.)*
+
 ### Locally
 
 1. Create and activate a Python virtual environment:
@@ -39,7 +60,7 @@ The app uses SQLAlchemy 2.0 and reads `DATABASE_URL` from the environment (or a 
    ```
    *(If `finance-pg` already exists and is stopped, run `docker start finance-pg` instead.)*
 
-4. Create a `.env` file in the project root (do not commit it; make sure `.env` is in `.gitignore`):
+4. Ensure `.env` exists in the project root with (do not commit `.env`):
    ```text
    DATABASE_URL=postgresql+psycopg://postgres:secret@localhost:5433/finance_db
    ```
@@ -55,7 +76,7 @@ The app uses SQLAlchemy 2.0 and reads `DATABASE_URL` from the environment (or a 
 
 ### With Docker
 
-Inside a container, `localhost` points to the container itself rather than your machine. To connect the Flask container to PostgreSQL, put both containers on a shared Docker network and use the PostgreSQL container name (`finance-pg`) with its internal port (`5432`).
+Inside a container, `localhost` points to the container itself rather than your machine. To connect the Flask container to PostgreSQL without Compose, put both containers on a shared Docker network and use the PostgreSQL container name (`finance-pg`) with its internal port (`5432`).
 
 1. Create a Docker network and start PostgreSQL on it:
    ```bash
@@ -64,7 +85,6 @@ Inside a container, `localhost` points to the container itself rather than your 
    sleep 3
    docker exec -it finance-pg psql -U postgres -c "CREATE DATABASE finance_db;"
    ```
-   *(If `finance-pg` already exists, run `docker start finance-pg` and `docker network connect finance-net finance-pg` instead.)*
 
 2. Build the Docker image:
    ```bash
@@ -125,7 +145,7 @@ python -m pytest tests -v
 
 ## Render.com link
 
-*https://project-2026-fedorgrigorev.onrender.com*
+https://project-2026-fedorgrigorev.onrender.com
 
 ## Routes
 
