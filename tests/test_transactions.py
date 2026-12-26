@@ -2,8 +2,8 @@ import re
 
 import httpx
 
-BASE_URL = "http://localhost:5000"
 
+BASE_URL = "http://localhost:5000"
 
 def get_first_category_id():
     resp = httpx.get(f"{BASE_URL}/transactions/add")
